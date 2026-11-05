@@ -1,6 +1,6 @@
 ---
 title: PostgreSQL JSONB 操作学习
-date: 2026-08-11
+date: 2026-08-12
 tags: [PGgreSQL, JSONB]
 draft: false
 ---

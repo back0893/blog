@@ -1,0 +1,145 @@
+
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ffmpeg-滤镜 - My Blog</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .prose h1 { font-size: 2rem; font-weight: 700; margin-top: 2rem; margin-bottom: 1rem; }
+    .prose h2 { font-size: 1.5rem; font-weight: 600; margin-top: 1.75rem; margin-bottom: 0.75rem; }
+    .prose h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.5rem; }
+    .prose p { margin-top: 1rem; margin-bottom: 1rem; line-height: 1.75; }
+    .prose ul, .prose ol { padding-left: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
+    .prose li { margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.75; }
+    .prose code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 0.25rem; font-size: 0.875em; }
+    .prose pre { background: #1f2937; color: #f9fafb; padding: 1rem 1.25rem; border-radius: 0.5rem; overflow-x: auto; margin: 1.5rem 0; }
+    .prose pre code { background: none; padding: 0; color: inherit; }
+    .prose blockquote { border-left: 3px solid #d1d5db; padding-left: 1rem; color: #6b7280; margin: 1.5rem 0; }
+    .prose a { color: #2563eb; text-decoration: underline; }
+    .prose img { border-radius: 0.5rem; margin: 1.5rem auto; max-width: 100%; }
+    .prose hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    .prose strong { font-weight: 600; color: #111827; }
+  </style>
+</head>
+<body class="bg-white text-gray-900 min-h-screen">
+
+  <nav class="border-b border-gray-200 sticky top-0 bg-white/80 backdrop-blur z-10">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <a href="/blog" class="font-bold text-lg tracking-tight">My Blog</a>
+      <div class="flex gap-4 text-sm text-gray-500">
+        <a href="/blog" class="hover:text-gray-900 transition-colors">首页</a>
+        <a href="#" class="hover:text-gray-900 transition-colors">关于</a>
+      </div>
+    </div>
+  </nav>
+
+  
+<main class="max-w-2xl mx-auto px-4 py-12">
+  <a href="/blog" class="inline-flex items-center text-sm text-gray-400 hover:text-gray-600 transition-colors mb-8">
+    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+    </svg>
+    返回首页
+  </a>
+
+  <header class="mb-8">
+    <h1 class="text-3xl font-bold tracking-tight">ffmpeg-滤镜</h1>
+    <div class="flex items-center gap-3 mt-3 text-sm text-gray-400">
+      <time>2026-11-05</time>
+    </div>
+    
+    <div class="flex gap-2 mt-4">
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">ffmpeg</span>
+      
+    </div>
+    
+  </header>
+
+  <article class="prose text-gray-700">
+    <h2>滤镜</h2>
+<p>-filter_complex 作为处理复杂的特效滤镜，多进多出，
+-vf 视频滤镜参数，单进单出，用于处理当个视频流</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">-vf / -filter:v</th>
+<th style="text-align:left">-filter_complex</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">图类型</td>
+<td style="text-align:left">Simple filtergraph</td>
+<td style="text-align:left">Complex filtergraph</td>
+</tr>
+<tr>
+<td style="text-align:left">输入流</td>
+<td style="text-align:left">隐式「当前这一路视频」，只能 1 路</td>
+<td style="text-align:left">[0:v]、[1:a]… 显式指定，任意多路</td>
+</tr>
+<tr>
+<td style="text-align:left">输出流</td>
+<td style="text-align:left">隐式 1 路，自动送给编码器</td>
+<td style="text-align:left">用 [xxx] 打标签，可多路输出</td>
+</tr>
+<tr>
+<td style="text-align:left">链结构</td>
+<td style="text-align:left">一条串行链，, 分隔</td>
+<td style="text-align:left">多条链，; 分隔，能分叉、汇合</td>
+</tr>
+<tr>
+<td style="text-align:left">是否需要 -map</td>
+<td style="text-align:left">不需要</td>
+<td style="text-align:left">通常需要​ -map &quot;[out]&quot;</td>
+</tr>
+<tr>
+<td style="text-align:left">能处理的流</td>
+<td style="text-align:left">仅视频（音频对应 -af）</td>
+<td style="text-align:left">视频、音频一起，可跨流</td>
+</tr>
+<tr>
+<td style="text-align:left">典型场景</td>
+<td style="text-align:left">缩放、裁剪、旋转、调色、降帧</td>
+<td style="text-align:left">画中画、分屏、拼接、混音、多路合成、一进多出</td>
+</tr>
+</tbody>
+</table>
+<h2>-filter_complex</h2>
+<p>[输入流或标记名]滤镜参数[临时标记名];[输入流或标记名]滤镜参数[临时标记名]…</p>
+<pre><code>./ffmpeg -i input.mp4 -i logo.png -filter_complex &quot;[1:v]scale=176:144[logo];[0:v][logo]overlay=x=0:y=0&quot; -map &quot;[out]&quot; -map 0:a -c:a copy output.mp4
+</code></pre>
+<p>从上述命令可以看出，将logo.png的图像流缩放为176×144的分辨率，然后定义一个临时标记名logo，最后将缩放后的图像[logo]铺在输入的视频input.mp4的视频流[0：v]的左上角。</p>
+<h2>-vf</h2>
+<p>&quot;参数，参数...&quot;</p>
+<pre><code>ffmpeg -i in.mp4 -vf &quot;scale=1280:720,fps=30&quot; -c:a copy out.mp4
+</code></pre>
+<p>逗号表示「上一步的输出直接喂给下一步」，输入输出都是隐式的那一路视频</p>
+
+  </article>
+
+  <div class="flex justify-between items-center mt-12 pt-6 border-t border-gray-200 text-sm">
+    
+    <span class="text-gray-300">← 上一篇</span>
+    
+
+    
+    <a href="/blog/posts/pg%e4%bc%98%e5%8c%96/" class="text-gray-500 hover:text-gray-900 transition-colors">
+      pg优化 →
+    </a>
+    
+  </div>
+</main>
+
+
+  <footer class="border-t border-gray-200 mt-16">
+    <div class="max-w-2xl mx-auto px-4 py-6 text-center text-sm text-gray-400">
+      &copy; 2026 My Blog
+    </div>
+  </footer>
+
+</body>
+</html>
