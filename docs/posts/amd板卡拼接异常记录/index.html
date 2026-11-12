@@ -1,0 +1,145 @@
+
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>amd板卡拼接异常记录 - My Blog</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .prose h1 { font-size: 2rem; font-weight: 700; margin-top: 2rem; margin-bottom: 1rem; }
+    .prose h2 { font-size: 1.5rem; font-weight: 600; margin-top: 1.75rem; margin-bottom: 0.75rem; }
+    .prose h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.5rem; }
+    .prose p { margin-top: 1rem; margin-bottom: 1rem; line-height: 1.75; }
+    .prose ul, .prose ol { padding-left: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
+    .prose li { margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.75; }
+    .prose code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 0.25rem; font-size: 0.875em; }
+    .prose pre { background: #1f2937; color: #f9fafb; padding: 1rem 1.25rem; border-radius: 0.5rem; overflow-x: auto; margin: 1.5rem 0; }
+    .prose pre code { background: none; padding: 0; color: inherit; }
+    .prose blockquote { border-left: 3px solid #d1d5db; padding-left: 1rem; color: #6b7280; margin: 1.5rem 0; }
+    .prose a { color: #2563eb; text-decoration: underline; }
+    .prose img { border-radius: 0.5rem; margin: 1.5rem auto; max-width: 100%; }
+    .prose hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    .prose strong { font-weight: 600; color: #111827; }
+  </style>
+</head>
+<body class="bg-white text-gray-900 min-h-screen">
+
+  <nav class="border-b border-gray-200 sticky top-0 bg-white/80 backdrop-blur z-10">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <a href="/blog" class="font-bold text-lg tracking-tight">My Blog</a>
+      <div class="flex gap-4 text-sm text-gray-500">
+        <a href="/blog" class="hover:text-gray-900 transition-colors">首页</a>
+        <a href="#" class="hover:text-gray-900 transition-colors">关于</a>
+      </div>
+    </div>
+  </nav>
+
+  
+<main class="max-w-2xl mx-auto px-4 py-12">
+  <a href="/blog" class="inline-flex items-center text-sm text-gray-400 hover:text-gray-600 transition-colors mb-8">
+    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+    </svg>
+    返回首页
+  </a>
+
+  <header class="mb-8">
+    <h1 class="text-3xl font-bold tracking-tight">amd板卡拼接异常记录</h1>
+    <div class="flex items-center gap-3 mt-3 text-sm text-gray-400">
+      <time>2026-11-12</time>
+    </div>
+    
+    <div class="flex gap-2 mt-4">
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">ffmpeg</span>
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">amd</span>
+      
+    </div>
+    
+  </header>
+
+  <article class="prose text-gray-700">
+    <h1>视频拼接修改</h1>
+<p><strong>V1（单进程）</strong></p>
+<pre><code>ExecConcatV1
+ └─ concatArgsConvertV1 → 一条 ffmpeg
+     -i src0  -i src1  -i src2
+     filter_complex: [0:v]子链[v0]; [1:v]子链[v1]; [2:v]子链[v2]; [0:a]aformat[a0]; ...
+                     [v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[vc][ac]; [vc]format,hwupload_ama[vout]
+     -map [vout] -map [ac] -c:v h264_ama -g 60 -c:a aac
+     → 直接 out.mp4
+</code></pre>
+<p><strong>V2（新增，两阶段多进程）</strong></p>
+<pre><code>ExecConcatV2
+ ├─ 阶段1: concatArgsConvertV2Phase1 → N 条 ffmpeg（每段独立）
+ │    -i src0
+ │    filter_complex: [0:v]子链→h264_ama 硬编 [vout]; [0:a]aformat[aout]
+ │    -map [vout] -map [aout] -c:v h264_ama -g 250 -pix_fmt yuv420p -c:a aac
+ │    → tempDirPath/seg_000000.mp4（中间媒体）
+ │
+ ├─ 阶段2: concatArgsConvertV2Phase2 → 一条 ffmpeg
+ │    -i seg_0 -i seg_1 -i seg_2
+ │    filter_complex: [0:v]hwdownload_ama[v0]; [1:v]hwdownload_ama[v1]; ...
+ │                    [v0][0:a][v1][1:a][v2][2:a]concat=n=3:v=1:a=1[vc][ac]; [vc]format=yuv420p,hwupload_ama[vout]
+ │    -map [vout] -map [ac] -c:v h264_ama -g 250 -c:a aac
+ │    → 直接 out.mp4
+</code></pre>
+<p>拆分因为amd板卡在fps&gt;50时，会报错，通告frame buffer 获取失败，所以修改为v2拼接，使用中间参数+concat 滤镜，其中步骤二的concat 滤镜，只作为拼接，不进行编码。
+为什么不使用concat demuxer？因为容器拼接 dts等问题处理和兼容性问题，最终还是需要重新编码解决</p>
+<h1>视频拼接中出现问题</h1>
+<pre><code>AMA.VPI.HDMA.ama_hwupload@0x7f023c007840:{189316} hwupload:: dma frame response failed (ret=-10)
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread:{189316} hwupload:: can't get empty frame buffer, timeout occurs
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [AVHWFramesContext @ 0x7f023c00d780] vpi_processor_process_frame_list failed, error=SW_ERR(-10)(-10)
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [hwupload_ama @ 0x7f023c007840] Failed to upload frame, error=SW_ERR(-542398533)
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [fc#0 @ 0x2114dfc0] Error requesting a frame from the filtergraph: Generic error in an external library
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [fc#0 @ 0x2114dfc0] Error sending frames to consumers: Generic error in an external library
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread:{189316} hwupload:: unable to allocate buffer from buffer pool
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread:{189316} hwupload:: buffer config failed
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread:{189316} hwupload:: can't get empty frame buffer, timeout occurs
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread:{189316} hwupload:: unable to allocate buffer from buffer pool
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread:{189316} hwupload:: buffer config failed
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread:{189316} hwupload:: can't get empty frame buffer, timeout occurs
+Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread:{189316} hwupload:: unable to allocate buffer from buffer pool
+</code></pre>
+<p>而且这个异常非常诡异
+head.mp4 是一个头视频，只有5s
+body.mp4 是一个主体视频，长度为10min</p>
+<h2>拼接顺序</h2>
+<ol>
+<li>head body 正常</li>
+<li>body head 异常 出现上面的提示</li>
+<li>body head head 正常</li>
+</ol>
+<p>非常诡异，完成无法解释
+只能通过实验发现，只能认为驱动问题，在长-短视频拼接时，申请的空间有问题，导致最后空间不足，导致拼接失败</p>
+<h2>解决</h2>
+<p>通过实验发现<code>lookahead_depth</code> 在较低水平时，拼接正常，通过配置-g=2*fps 来添加i帧时，拼接成功</p>
+<h2>猜想</h2>
+<p>因为lookahead_depth+i帧 降低预测帧，降低了空间使用，将使用的空间降低，满足了拼接需求。</p>
+
+  </article>
+
+  <div class="flex justify-between items-center mt-12 pt-6 border-t border-gray-200 text-sm">
+    
+    <span class="text-gray-300">← 上一篇</span>
+    
+
+    
+    <a href="/blog/posts/ffmpeg-%e6%bb%a4%e9%95%9c/" class="text-gray-500 hover:text-gray-900 transition-colors">
+      ffmpeg-滤镜 →
+    </a>
+    
+  </div>
+</main>
+
+
+  <footer class="border-t border-gray-200 mt-16">
+    <div class="max-w-2xl mx-auto px-4 py-6 text-center text-sm text-gray-400">
+      &copy; 2026 My Blog
+    </div>
+  </footer>
+
+</body>
+</html>
