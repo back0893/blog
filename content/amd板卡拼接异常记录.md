@@ -4,40 +4,6 @@ date: 2026-11-12
 tags: [ffmpeg,amd]
 draft: false
 ---
-# 视频拼接修改
-
-**V1（单进程）**
-
-```
-ExecConcatV1
- └─ concatArgsConvertV1 → 一条 ffmpeg
-     -i src0  -i src1  -i src2
-     filter_complex: [0:v]子链[v0]; [1:v]子链[v1]; [2:v]子链[v2]; [0:a]aformat[a0]; ...
-                     [v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[vc][ac]; [vc]format,hwupload_ama[vout]
-     -map [vout] -map [ac] -c:v h264_ama -g 60 -c:a aac
-     → 直接 out.mp4
-```
-
-**V2（新增，两阶段多进程）**
-
-```
-ExecConcatV2
- ├─ 阶段1: concatArgsConvertV2Phase1 → N 条 ffmpeg（每段独立）
- │    -i src0
- │    filter_complex: [0:v]子链→h264_ama 硬编 [vout]; [0:a]aformat[aout]
- │    -map [vout] -map [aout] -c:v h264_ama -g 250 -pix_fmt yuv420p -c:a aac
- │    → tempDirPath/seg_000000.mp4（中间媒体）
- │
- ├─ 阶段2: concatArgsConvertV2Phase2 → 一条 ffmpeg
- │    -i seg_0 -i seg_1 -i seg_2
- │    filter_complex: [0:v]hwdownload_ama[v0]; [1:v]hwdownload_ama[v1]; ...
- │                    [v0][0:a][v1][1:a][v2][2:a]concat=n=3:v=1:a=1[vc][ac]; [vc]format=yuv420p,hwupload_ama[vout]
- │    -map [vout] -map [ac] -c:v h264_ama -g 250 -c:a aac
- │    → 直接 out.mp4
-```
-
-拆分因为amd板卡在fps>50时，会报错，通告frame buffer 获取失败，所以修改为v2拼接，使用中间参数+concat 滤镜，其中步骤二的concat 滤镜，只作为拼接，不进行编码。
-为什么不使用concat demuxer？因为容器拼接 dts等问题处理和兼容性问题，最终还是需要重新编码解决
 
 # 视频拼接中出现问题
 ```
@@ -55,20 +21,58 @@ Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread
 Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread:{189316} hwupload:: can't get empty frame buffer, timeout occurs
 Nov 12 10:45:15 localhost.localdomain sh[186404]: [ERROR] AMA.VPI..hwupld_thread:{189316} hwupload:: unable to allocate buffer from buffer pool
 ```
-而且这个异常非常诡异
-head.mp4 是一个头视频，只有5s
-body.mp4 是一个主体视频，长度为10min
 
-## 拼接顺序
-1. head body 正常
-2. body head 异常 出现上面的提示
-3. body head head 正常
+## 错误排查
+- 第 1 行：AMA ffmpeg 分支里的 `hwupload_ama` 滤镜把一帧提交给 VPE 上传，等 DMA 完成响应，
+  `ret` 就是这次等待的返回码；
+- 第 2 行：外层 VPI 调用 `vpi_processor_process_frame_list()` 返回同一个 -10。
+  `SW_ERR(-10)(-10)` 是 AMA 的包装宏：**第一个括号是 VPI 返回码，第二个是底层原始码**；
+- 第 3 行起：滤镜把错误往上传，filtergraph 归类为 "external library" 错误；
+- 最后一行：上传线程反复等不到**空 buffer**（池已不可用），每 30s 刷一次同样的日志。
 
-非常诡异，完成无法解释
-只能通过实验发现，只能认为驱动问题，在长-短视频拼接时，申请的空间有问题，导致最后空间不足，导致拼接失败
+##  从 ret 号查到含义
 
-## 解决
-通过实验发现`lookahead_depth` 在较低水平时，拼接正常，通过配置-g=2*fps 来添加i帧时，拼接成功
+日志只给了数字（如 `ret=-10`），**含义要从板上 SDK 的头文件里拿**。VPI 的错误码统一定义在
+`/opt/amd/ama/ma35/include/vpi/vpi_types.h`，查的顺序是：
+日志里的 API 名 → 该 API 的返回类型 → 枚举定义
 
-## 猜想
-因为lookahead_depth+i帧 降低预测帧，降低了空间使用，将使用的空间降低，满足了拼接需求。
+### 2.1 日志已经给出失败的 API 名，直接去 SDK 头文件里搜：
+```bash
+grep -rn "vpi_processor_process_frame_list" /opt/amd/ama/ma35/include | head
+# include/vpi/vpi_api.h:109: VpiRet vpi_processor_process_frame_list(VpiProcHandle handle, VpiFrm * in, VpiFrm ** out);
+```
+关键是返回类型 `VpiRet`。
+
+### 2.2 按类型名找枚举定义，把数字翻译成名字：
+
+```bash
+grep -rn "VPI_ERR_" /opt/amd/ama/ma35/include/vpi/vpi_types.h | sed -n '1,25p'
+# 1067: VPI_ERR_SW           = -1
+# 1075: VPI_ERR_TRY_AGAIN    = -9
+# 1076: VPI_ERR_WAIT_TIMEOUT = -10
+```
+
+
+### 2.3 相邻返回码对照（用来判断"是不是这一类问题"）
+
+| 值 | 名字 | 含义 | 本次日志是否出现 |
+|---|---|---|---|
+| -1 | VPI_ERR_SW | 通用软件错误 | 否 |
+| -2 | VPI_ERR_SYSTEM | 系统错误 | 否 |
+| -3 | VPI_ERR_WRONG_STATE | 状态机异常（句柄已坏/重复初始化） | 否 |
+| -5 | VPI_ERR_OPTION | 选项不支持 | 否 |
+| -6 | VPI_ERR_PARAM | 参数非法（分辨率/格式等） | 否 |
+| -8 | VPI_ERR_DEVICE_TASK | 设备任务失败 | 否 |
+| -9 | VPI_ERR_TRY_AGAIN | 可重试（通常是背压） | 否 |
+| **-10** | **VPI_ERR_WAIT_TIMEOUT** | **等 VPE 完成超时** | **14 行，全部** |
+
+内存不足是另一组常量（`VPI_ERR_NO_MEM = VPI_DRIVER_START - 1`，见同一头文件 1213 行起），
+数值是很大的负数，与 -10 相差很远 —— 把 -10 读成"显存/内存不足"是误判。
+
+## 如何确定错误点
+在处理视频时，一般会认为时视频流出现问题，但是却忽略了音频流的问题
+所以处理时 可以先去掉音频，只处理视频，使用相同的视频处理命令和流程，缩小问题范围，确定是视频流出现问题
+
+## 最后如果时音频流出现问题
+那就单独处理音频流，最后在对视频流和音频流中合并，合并过程中会出现音频视频不同步的问题
+这就需要单独讨论，不同步时因为音频问题导致，需要补充还是调整
