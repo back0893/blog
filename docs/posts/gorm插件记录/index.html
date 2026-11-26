@@ -1,0 +1,140 @@
+
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GORM插件记录 - My Blog</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .prose h1 { font-size: 2rem; font-weight: 700; margin-top: 2rem; margin-bottom: 1rem; }
+    .prose h2 { font-size: 1.5rem; font-weight: 600; margin-top: 1.75rem; margin-bottom: 0.75rem; }
+    .prose h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.5rem; }
+    .prose p { margin-top: 1rem; margin-bottom: 1rem; line-height: 1.75; }
+    .prose ul, .prose ol { padding-left: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
+    .prose li { margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.75; }
+    .prose code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 0.25rem; font-size: 0.875em; }
+    .prose pre { background: #1f2937; color: #f9fafb; padding: 1rem 1.25rem; border-radius: 0.5rem; overflow-x: auto; margin: 1.5rem 0; }
+    .prose pre code { background: none; padding: 0; color: inherit; }
+    .prose blockquote { border-left: 3px solid #d1d5db; padding-left: 1rem; color: #6b7280; margin: 1.5rem 0; }
+    .prose a { color: #2563eb; text-decoration: underline; }
+    .prose img { border-radius: 0.5rem; margin: 1.5rem auto; max-width: 100%; }
+    .prose hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    .prose strong { font-weight: 600; color: #111827; }
+  </style>
+</head>
+<body class="bg-white text-gray-900 min-h-screen">
+
+  <nav class="border-b border-gray-200 sticky top-0 bg-white/80 backdrop-blur z-10">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <a href="/blog" class="font-bold text-lg tracking-tight">My Blog</a>
+      <div class="flex gap-4 text-sm text-gray-500">
+        <a href="/blog" class="hover:text-gray-900 transition-colors">首页</a>
+        <a href="#" class="hover:text-gray-900 transition-colors">关于</a>
+      </div>
+    </div>
+  </nav>
+
+  
+<main class="max-w-2xl mx-auto px-4 py-12">
+  <a href="/blog" class="inline-flex items-center text-sm text-gray-400 hover:text-gray-600 transition-colors mb-8">
+    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+    </svg>
+    返回首页
+  </a>
+
+  <header class="mb-8">
+    <h1 class="text-3xl font-bold tracking-tight">GORM插件记录</h1>
+    <div class="flex items-center gap-3 mt-3 text-sm text-gray-400">
+      <time>2026-11-26</time>
+    </div>
+    
+    <div class="flex gap-2 mt-4">
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">Go</span>
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">GORM</span>
+      
+    </div>
+    
+  </header>
+
+  <article class="prose text-gray-700">
+    <p>因为需要双写等操作,需要使用到gorm的插件-callback,用来在操作数据库时触发一些操作.</p>
+<h2>前置知识</h2>
+<h3>session</h3>
+<p>gorm的session是gorm的一个重要概念,不和数据库的session的概念相同,gorm的session更多是工厂方法,用来决定生成新的会话,包含的Statement或者其他配置应该生成,比如继承或者创建新的</p>
+<h3>Statement</h3>
+<p>Statement是具体存放sql语句组成,比如查询,插入,更新等操作的值,和需要扫描等一个组织结构</p>
+<h3>sql.Tx / sql.Conn</h3>
+<p>真实的执行sql语句的对象,会执行从Statement获得sql语句,还会将扫描的结果扫描到Statement的Dest字段中</p>
+<p>最后gorm的执行过程其实也就是在依据一定顺序执行statement的callbacks
+以下就是一点典型的执行顺序</p>
+<pre><code>gorm:begin_transaction          ← BeginTransaction(db)
+gorm:before_create              ← 你的 before hook
+gorm:save_before_associations
+gorm:create                     ← 真正 ExecContext 的地方
+gorm:save_after_associations
+gorm:after_create               ← 你的 after hook
+gorm:commit_or_rollback_transaction
+</code></pre>
+<p>比如配置了<code>SkipDefaultTransaction=false</code></p>
+<pre><code>func BeginTransaction(db *gorm.DB) {
+    if !db.Config.SkipDefaultTransaction {
+        if tx := db.Begin(); tx.Error == nil {
+            db.Statement.ConnPool = tx.Statement.ConnPool // ★ 换的是 Statement
+            db.InstanceSet(&quot;gorm:started_transaction&quot;, true) // 存进 Statement.Settings
+        } else {
+            db.AddError(tx.Error)
+        }
+    }
+}
+</code></pre>
+<p>会在在执行过程中,替换掉执行sql的db链接,这样在同一个callback 链上传递的是db链接都是sql.Tx</p>
+<h3>编写自定义callback</h3>
+<p>依据上面的示例,可以编写自定义的callback,用来在操作数据库时触发一些操作.比如
+1. 读写分离
+<code> db.Callback().Create().Before(&quot;gorm:query&quot;).Register(&quot;my:read&quot;, func(tx *gorm.DB) { // 读写分离 只换本次执行器，不污染根 DB tx.Statement.ConnPool = pickReadPool(tx.Statement.Context) }) </code>
+只需要在查询之前,将Statement的ConnPool设置为读取的db链接,就可以实现读写分离了.</p>
+<pre><code>2. 双写
+```
+db.Callback().Create().after(&quot;gorm:create&quot;).Register(&quot;my:write&quot;, func(tx *gorm.DB) {
+    // 双写 在主表写入后 再写入影子表
+    shadow := tx.Session(&amp;gorm.Session{NewDB: true, SkipHooks: true})
+    shadowTable:=tx.Statement.Table + &quot;_shadow&quot;
+    shadow.Table(shadowTable).Create(tx.Statement.Dest)
+})
+只需要在写入主表后,将影子表的表名设置为影表名,就可以实现双写了.
+</code></pre>
+<h2>结论</h2>
+<ol>
+<li>理解session, Statement, sql.Tx / sql.Conn 的关系,就理解callback的执行逻辑</li>
+<li>使用callback可以实现一些自定义的操作,然后可以在callback中实现一些通用的全局操作</li>
+<li>如果只是想要对某个表或者model进行操作,可以使用表过滤或者在model上添加hook实现</li>
+</ol>
+
+  </article>
+
+  <div class="flex justify-between items-center mt-12 pt-6 border-t border-gray-200 text-sm">
+    
+    <span class="text-gray-300">← 上一篇</span>
+    
+
+    
+    <a href="/blog/posts/%e5%88%86%e8%a1%a8%e5%92%8c%e6%95%b0%e6%8d%ae%e8%bf%81%e7%a7%bb/" class="text-gray-500 hover:text-gray-900 transition-colors">
+      分表和数据迁移 →
+    </a>
+    
+  </div>
+</main>
+
+
+  <footer class="border-t border-gray-200 mt-16">
+    <div class="max-w-2xl mx-auto px-4 py-6 text-center text-sm text-gray-400">
+      &copy; 2026 My Blog
+    </div>
+  </footer>
+
+</body>
+</html>
