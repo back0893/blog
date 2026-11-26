@@ -1,0 +1,233 @@
+
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>分表和数据迁移 - My Blog</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .prose h1 { font-size: 2rem; font-weight: 700; margin-top: 2rem; margin-bottom: 1rem; }
+    .prose h2 { font-size: 1.5rem; font-weight: 600; margin-top: 1.75rem; margin-bottom: 0.75rem; }
+    .prose h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.5rem; }
+    .prose p { margin-top: 1rem; margin-bottom: 1rem; line-height: 1.75; }
+    .prose ul, .prose ol { padding-left: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
+    .prose li { margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.75; }
+    .prose code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 0.25rem; font-size: 0.875em; }
+    .prose pre { background: #1f2937; color: #f9fafb; padding: 1rem 1.25rem; border-radius: 0.5rem; overflow-x: auto; margin: 1.5rem 0; }
+    .prose pre code { background: none; padding: 0; color: inherit; }
+    .prose blockquote { border-left: 3px solid #d1d5db; padding-left: 1rem; color: #6b7280; margin: 1.5rem 0; }
+    .prose a { color: #2563eb; text-decoration: underline; }
+    .prose img { border-radius: 0.5rem; margin: 1.5rem auto; max-width: 100%; }
+    .prose hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    .prose strong { font-weight: 600; color: #111827; }
+  </style>
+</head>
+<body class="bg-white text-gray-900 min-h-screen">
+
+  <nav class="border-b border-gray-200 sticky top-0 bg-white/80 backdrop-blur z-10">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <a href="/blog" class="font-bold text-lg tracking-tight">My Blog</a>
+      <div class="flex gap-4 text-sm text-gray-500">
+        <a href="/blog" class="hover:text-gray-900 transition-colors">首页</a>
+        <a href="#" class="hover:text-gray-900 transition-colors">关于</a>
+      </div>
+    </div>
+  </nav>
+
+  
+<main class="max-w-2xl mx-auto px-4 py-12">
+  <a href="/blog" class="inline-flex items-center text-sm text-gray-400 hover:text-gray-600 transition-colors mb-8">
+    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+    </svg>
+    返回首页
+  </a>
+
+  <header class="mb-8">
+    <h1 class="text-3xl font-bold tracking-tight">分表和数据迁移</h1>
+    <div class="flex items-center gap-3 mt-3 text-sm text-gray-400">
+      <time>2026-11-25</time>
+    </div>
+    
+    <div class="flex gap-2 mt-4">
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">postgresql</span>
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">数据库</span>
+      
+    </div>
+    
+  </header>
+
+  <article class="prose text-gray-700">
+    <h1>问题</h1>
+<p>数据库面临一个常见的问题，就是数据量增加后，当表中数据行已经增加到一定数量时，比如1亿时，后续数据会继续变大的情况下，数据库的性能会受到影响，这时就面临一个表的拆分问题</p>
+<h1>拆分</h1>
+<p>表的拆分说到底就是 将一个表拆分成多个表，每个表只存储一部分数据，减少每个表的大小，提高查询等操作的效率
+常见的表拆分方式有：</p>
+<ul>
+<li>水平拆分 - 按照主键的范围拆分</li>
+<li>垂直拆分 - 按照字段拆分</li>
+</ul>
+<h2>拆分策略</h2>
+<p>以水平拆分为例，因为目前也是使用这种拆分方式</p>
+<ol>
+<li>手动物理分表，手动依据范围拆分，拆分的逻辑和路由有业务代码保证，数据库只需要负责存储数据</li>
+<li>自动分表，根据分表键进行拆分,拆分后路由由数据库维护，业务代码不需要作修改，还是将其作为普通表处理</li>
+</ol>
+<h2>以pg的分表策略为例</h2>
+<ol>
+<li>分区表上的 PK / UNIQUE 必须包含全部分区键。例如以 <code>bucket_id</code> 分区，PK 会变成 <code>(f_bucket_id, f_id)</code></li>
+<li>分区键必须出现在 WHERE 条件中，否则会扫描所有分区。例如以 <code>bucket_id</code> 为分区键时，所有 <code>f_id=?</code> 查询都会退化为全分区扫描，因为 WHERE 中没有 <code>f_bucket_id</code></li>
+<li>分区方式影响裁剪和维护：
+<ul>
+<li>HASH：只支持等值/IN 裁剪，且没有 DEFAULT 分区，数据会根据分希值进行分发，每个分区的数据量基本相同</li>
+<li>LIST：需要枚举分区键值，新值依赖 DEFAULT 或新增分区，适合有固定值的场景</li>
+<li>RANGE：需要持续维护边界，新数据集中在最大分区，适合有范围查询的场景</li>
+</ul>
+</li>
+</ol>
+<p>这样分表的关键就是选择一个合适的分表键，可以在不额外增加查询成本的同时，还可以提高单个表的效率。
+记住 分表键必须出现在 WHERE 条件中，否则会扫描所有分区，这个关键的点，使用表拆分，对分表键进行查询时，其时和不采取分表没有区别，都是会命中索引，但是对非分表键进行查询时，情况就有不同了</p>
+<ol>
+<li>对非分表键进行查询时，会扫描所有分区</li>
+<li>扫描每个分区进行查询时，就算使用了索引，依然会有额外的开销，比如函数展开，append等操作</li>
+<li>分表只能减少单个表的数据，不会减少整个数据库的查询成本，最好的情况也就是和不采取分表没有区别</li>
+</ol>
+<h2>如何寻找合适的分表键</h2>
+<p>需要对当前业务逻辑进行分析，确定哪些字段是适合作为分表键的</p>
+<ol>
+<li>分析业务逻辑，找到出现在where条件中的字段，这一类是最合适的分表键</li>
+<li>分表的目标减少单个表的数据量，那么还需要注意分表键的类型，比如hash，list，range等，不同的类型有不同的场景，对单个表大小的影响不同</li>
+</ol>
+<h2>数据迁移</h2>
+<p>还有就是分表后，数据的迁移问题，如果使用手动分表，那么对旧数据可以不用迁移，直接在业务代码中进行路由编辑就可以了
+但是对于pg分表，因为不可以在原表上进行分表，需要创建新表，然后将旧数据迁移到新表中
+当然可以直接 insert ... select ... 这样一个sql语句，将旧数据迁移到新表中，但是当旧表数据量很大时，这个操作会很慢，如果可以在夜间停机，那么自然可以
+如果不能停机，那么就需要考虑其他方式，比如使用数据同步工具，或者分批次迁移等，迁移方法太多</p>
+<h3>我的迁移过程</h3>
+<p>在同一个数据库实例中进行迁移，不涉及跨数据库迁移，只涉及2个表，分别是旧表和新表，迁移数据为1亿，并且还在实时写入数据</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">迁移项</th>
+<th style="text-align:left">结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">双写方式</td>
+<td style="text-align:left">gorm 回调 + SQL 重放</td>
+</tr>
+<tr>
+<td style="text-align:left">create 同步</td>
+<td style="text-align:left">整行拷贝，<code>ON CONFLICT DO NOTHING</code></td>
+</tr>
+<tr>
+<td style="text-align:left">update / delete 同步</td>
+<td style="text-align:left">复用旧表最终 SQL，替换表名后重放</td>
+</tr>
+<tr>
+<td style="text-align:left">影子写失败</td>
+<td style="text-align:left"><code>SAVEPOINT</code> 隔离，只记日志，不影响主事务</td>
+</tr>
+<tr>
+<td style="text-align:left">存量回填</td>
+<td style="text-align:left"><code>id</code> 游标，每批 1000、单次 1 万、10 秒调度、Redis 分布式锁，同步单实例执行，单次少量数据加锁，避免对业务写入影响</td>
+</tr>
+<tr>
+<td style="text-align:left">软删数据</td>
+<td style="text-align:left">回填时不同步软删行，同步时默认不查询软删行</td>
+</tr>
+<tr>
+<td style="text-align:left">开关</td>
+<td style="text-align:left">配置文件中配置 开关</td>
+</tr>
+<tr>
+<td style="text-align:left">id重复数据行处理</td>
+<td style="text-align:left">跳过，不写入或者更新，只记录warn日志</td>
+</tr>
+</tbody>
+</table>
+<h3>总体链路</h3>
+<pre><code class="language-text">业务写 old_table
+  └─ gorm After 回调
+       ├─ create：拷贝整行 → INSERT new_table ... ON CONFLICT DO NOTHING
+       └─ update / delete：旧表最终 SQL 换表名 → 在同一事务内重放
+            └─ 新表无该 id：影响 0 行，跳过（等回填）
+
+定时任务（每 10 秒，Redis 锁）
+  └─ id &gt; cursor ORDER BY id LIMIT 1000
+       ├─ 只读未软删行
+       ├─ FOR UPDATE 锁定本批
+       └─ INSERT new_table ... ON CONFLICT DO NOTHING
+            └─ 推进 Redis 游标
+</code></pre>
+<p>对于新数据，直接写入新表即可，对于更新和软删除等操作，如果想要获得字段然后更新也可以，但是如果条件非常复杂，不如直接重复执行sql语句，只需要将表名替换即可，这样简单方便</p>
+<h3>实时双写</h3>
+<ul>
+<li>在gorm中注册回调，回调只处理旧表：<code>Statement.Table == &quot;old_table&quot;</code>，新表写入不会再触发同步，天然防递归</li>
+<li>更新回调中，不解析具体更新字段，直接取 gorm 在旧表执行的最终 SQL,只替换开头的表名</li>
+</ul>
+<h4>gorm注意点</h4>
+<ol>
+<li>写使用连接，不要复用tx.Exec，重新获得一个新连接，不然会导致2次执行结果混合，影响时别</li>
+<li>事务中使用<code>SAVEPOINT</code>，隔离影子写失败，只记日志，不影响主事务</li>
+</ol>
+<h4>数据行冲突为什么跳过</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">回填重复执行</td>
+<td style="text-align:left">游标丢失/重置后从 0 重跑</td>
+</tr>
+<tr>
+<td style="text-align:left">任务并发</td>
+<td style="text-align:left">锁失效或多实例同时回填</td>
+</tr>
+<tr>
+<td style="text-align:left">业务重试</td>
+<td style="text-align:left">同一批对象重复提交，<code>id</code> 未变</td>
+</tr>
+<tr>
+<td style="text-align:left">历史/人工数据</td>
+<td style="text-align:left">之前手工补过同一 id</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>id</code> 复用</td>
+<td style="text-align:left">违反雪花 id 唯一约定，属于需要排查的异常</td>
+</tr>
+</tbody>
+</table>
+
+  </article>
+
+  <div class="flex justify-between items-center mt-12 pt-6 border-t border-gray-200 text-sm">
+    
+    <span class="text-gray-300">← 上一篇</span>
+    
+
+    
+    <a href="/blog/posts/amd%e6%9d%bf%e5%8d%a1%e6%8b%bc%e6%8e%a5%e5%bc%82%e5%b8%b8%e8%ae%b0%e5%bd%95/" class="text-gray-500 hover:text-gray-900 transition-colors">
+      amd板卡拼接异常记录 →
+    </a>
+    
+  </div>
+</main>
+
+
+  <footer class="border-t border-gray-200 mt-16">
+    <div class="max-w-2xl mx-auto px-4 py-6 text-center text-sm text-gray-400">
+      &copy; 2026 My Blog
+    </div>
+  </footer>
+
+</body>
+</html>
