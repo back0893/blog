@@ -1,0 +1,159 @@
+
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>合并2个不同后端分支 - My Blog</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .prose h1 { font-size: 2rem; font-weight: 700; margin-top: 2rem; margin-bottom: 1rem; }
+    .prose h2 { font-size: 1.5rem; font-weight: 600; margin-top: 1.75rem; margin-bottom: 0.75rem; }
+    .prose h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.5rem; }
+    .prose p { margin-top: 1rem; margin-bottom: 1rem; line-height: 1.75; }
+    .prose ul, .prose ol { padding-left: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
+    .prose li { margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.75; }
+    .prose code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 0.25rem; font-size: 0.875em; }
+    .prose pre { background: #1f2937; color: #f9fafb; padding: 1rem 1.25rem; border-radius: 0.5rem; overflow-x: auto; margin: 1.5rem 0; }
+    .prose pre code { background: none; padding: 0; color: inherit; }
+    .prose blockquote { border-left: 3px solid #d1d5db; padding-left: 1rem; color: #6b7280; margin: 1.5rem 0; }
+    .prose a { color: #2563eb; text-decoration: underline; }
+    .prose img { border-radius: 0.5rem; margin: 1.5rem auto; max-width: 100%; }
+    .prose hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    .prose strong { font-weight: 600; color: #111827; }
+  </style>
+</head>
+<body class="bg-white text-gray-900 min-h-screen">
+
+  <nav class="border-b border-gray-200 sticky top-0 bg-white/80 backdrop-blur z-10">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <a href="/blog" class="font-bold text-lg tracking-tight">My Blog</a>
+      <div class="flex gap-4 text-sm text-gray-500">
+        <a href="/blog" class="hover:text-gray-900 transition-colors">首页</a>
+        <a href="#" class="hover:text-gray-900 transition-colors">关于</a>
+      </div>
+    </div>
+  </nav>
+
+  
+<main class="max-w-2xl mx-auto px-4 py-12">
+  <a href="/blog" class="inline-flex items-center text-sm text-gray-400 hover:text-gray-600 transition-colors mb-8">
+    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+    </svg>
+    返回首页
+  </a>
+
+  <header class="mb-8">
+    <h1 class="text-3xl font-bold tracking-tight">合并2个不同后端分支</h1>
+    <div class="flex items-center gap-3 mt-3 text-sm text-gray-400">
+      <time>2026-11-30</time>
+    </div>
+    
+    <div class="flex gap-2 mt-4">
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">git</span>
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">合并</span>
+      
+    </div>
+    
+  </header>
+
+  <article class="prose text-gray-700">
+    <h1>背景</h1>
+<p>现在有一个场景，需要合并2个不同后端分支，比如转码具体实现，目前后2个不同的分支，分别都实现了相同的逻辑和功能，合并只要是为了后续维护和管理。</p>
+<p>两端<strong>对外 API 完全一致</strong>，但是不同后端内部实现有差异，和依赖的参数也有差异。
+目标：</p>
+<ol>
+<li>把两个后端合并到同一个分支、同一个包命名空间下，结束双分支维护，使用多个阶段，每个阶段都有不同的目标，因为合并改动影响较大，所以分阶段进行。</li>
+<li>第一阶段只做「简单合并」：参数结构体只定义一份，两个后端各自完整存活。</li>
+<li>对外调用方式基本不变，降低业务层改动。</li>
+</ol>
+<p>非目标：</p>
+<ul>
+<li>本阶段不抽取统一的抽象能力，比如硬件能力表、共享命令引擎等。</li>
+<li>不改变任何现有拼接逻辑，保持了各个后端依然可以通过测试。</li>
+<li>不调整 ffmpeg/不改变设备调度逻辑。</li>
+</ul>
+<h2>抽取讨论</h2>
+<ol>
+<li>让ai分析目前不同分支中差异,对于实现相同的功能,不依赖特性后端或者软件逻辑实现的功能，可以抽出到公用文件夹中，这个步骤最好是 明确 抽取的逻辑和不抽取的逻辑，使用文档记录，并且人工确认，确保抽取的逻辑是正确的。</li>
+<li>对于依赖特定后端能力，差异化处理等能力，保留到各自后端中，不抽取到公用文件夹中。</li>
+</ol>
+<p>以下是一个本次抽取的文件夹结构：</p>
+<pre><code>pkg/accel/                 # 编译期硬件选择层（tag 只打在这里）
+├── accel_amd.go           # //go:build amd
+└── accel_nvidia.go        # //go:build nvidia
+
+pkg/ffmpeg/
+├── ffmpeg.go              # 对外门面：Config 别名 + Transcoder + New + Exec* 转发
+├── backend_amd.go         # //go:build amd：newBackend → amd.Engine
+├── backend_nvidia.go      # //go:build nvidia：newBackend → nvidia.Engine
+├── common/                # 两端共享，不依赖任何厂商
+│   ├── config.go          # Config：唯一一份参数结构体
+│   ├── probe.go           # ProbeMsg/SourceInfo + ffprobe 实现
+│   ├── model.go           # O容器转换
+│   ├── util.go            # 与厂商无关的工具函数
+├── amd/
+│   ├── engine.go          # AMD 后端详细结构体
+│   ├── convert.go         # AMA 参数构建
+│   ├── exec.go            # Exec* 编排 + buildVideoCommand
+│   ├── filtergraph.go     # AMA 滤镜链
+│   ├── model.go           # amd 版 dealArg
+│   ├── util.go            # AMA 专属工具 / 常量 / buffer / execCommand
+│   └── *_test.go
+└── nvidia/
+    ├── engine.go
+    ├── convert.go
+    ├── exec.go
+    ├── filtergraph.go
+    ├── model.go           # nvidia 版 dealArg
+    ├── util.go            # nvenc 常量 / cuvidCropArg / buffer / execCommand
+    └── *_test.go
+</code></pre>
+<p>关键代码</p>
+<pre><code>type Config = common.Config
+type ProbeMsg = common.ProbeMsg
+type SourceInfo = common.SourceInfo
+type OutFormat = common.OutFormat
+
+type Engine struct {
+    *common.Config // 参数，字段提升，e.Logger / e.Input / e.VideoArgs 直接可用
+
+    // 运行期状态，不进 Config
+    tempDirPath     string
+    hardcodeSrcPath string
+}
+</code></pre>
+<h2>解释</h2>
+<ol>
+<li>为什么使用嵌入+门面？ 因为对于原本引用字段 可以不用作修改，直接使用即可，只需要修改少部分包名和接受者就可以，最小化修改访问</li>
+<li>使用共有的config结构体，避免重复定义参数结构体，也避免了参数结构体的不一致问题。</li>
+<li>使用tag来区分不同的后端，用来编译出不同后端的二进制文件。</li>
+</ol>
+
+  </article>
+
+  <div class="flex justify-between items-center mt-12 pt-6 border-t border-gray-200 text-sm">
+    
+    <span class="text-gray-300">← 上一篇</span>
+    
+
+    
+    <a href="/blog/posts/gorm%e6%8f%92%e4%bb%b6%e8%ae%b0%e5%bd%95/" class="text-gray-500 hover:text-gray-900 transition-colors">
+      GORM插件记录 →
+    </a>
+    
+  </div>
+</main>
+
+
+  <footer class="border-t border-gray-200 mt-16">
+    <div class="max-w-2xl mx-auto px-4 py-6 text-center text-sm text-gray-400">
+      &copy; 2026 My Blog
+    </div>
+  </footer>
+
+</body>
+</html>

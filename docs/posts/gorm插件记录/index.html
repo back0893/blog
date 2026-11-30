@@ -95,7 +95,7 @@ gorm:commit_or_rollback_transaction
 <h3>编写自定义callback</h3>
 <p>依据上面的示例,可以编写自定义的callback,用来在操作数据库时触发一些操作.比如
 1. 读写分离
-<code> db.Callback().Create().Before(&quot;gorm:query&quot;).Register(&quot;my:read&quot;, func(tx *gorm.DB) { // 读写分离 只换本次执行器，不污染根 DB tx.Statement.ConnPool = pickReadPool(tx.Statement.Context) }) </code>
+<code>db.Callback().Create().Before(&quot;gorm:query&quot;).Register(&quot;my:read&quot;, func(tx *gorm.DB) { // 读写分离 只换本次执行器，不污染根 DB tx.Statement.ConnPool = pickReadPool(tx.Statement.Context) })</code>
 只需要在查询之前,将Statement的ConnPool设置为读取的db链接,就可以实现读写分离了.</p>
 <pre><code>2. 双写
 ```
@@ -118,7 +118,9 @@ db.Callback().Create().after(&quot;gorm:create&quot;).Register(&quot;my:write&qu
 
   <div class="flex justify-between items-center mt-12 pt-6 border-t border-gray-200 text-sm">
     
-    <span class="text-gray-300">← 上一篇</span>
+    <a href="/blog/posts/%e5%90%88%e5%b9%b62%e4%b8%aa%e4%b8%8d%e5%90%8c%e5%90%8e%e7%ab%af%e5%88%86%e6%94%af/" class="text-gray-500 hover:text-gray-900 transition-colors">
+      ← 合并2个不同后端分支
+    </a>
     
 
     
