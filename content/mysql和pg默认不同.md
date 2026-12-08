@@ -33,3 +33,7 @@ draft: false
 7. mvcc导致差异
 - update更新时，mysql原地更新
 - pg 会插入新版本的行，所以需要vacuum来清理旧版本的行
+
+8. 注释差异
+- mysql 注释是 跟随sql 语句的 使用 comment 跟随在ddl中
+- pg 注释是需要单独使用comment 来添加，不能跟在ddl中
