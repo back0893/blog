@@ -1,0 +1,189 @@
+
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>minimax的agent效率总结 - My Blog</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .prose h1 { font-size: 2rem; font-weight: 700; margin-top: 2rem; margin-bottom: 1rem; }
+    .prose h2 { font-size: 1.5rem; font-weight: 600; margin-top: 1.75rem; margin-bottom: 0.75rem; }
+    .prose h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.5rem; }
+    .prose p { margin-top: 1rem; margin-bottom: 1rem; line-height: 1.75; }
+    .prose ul, .prose ol { padding-left: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
+    .prose li { margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.75; }
+    .prose code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 0.25rem; font-size: 0.875em; }
+    .prose pre { background: #1f2937; color: #f9fafb; padding: 1rem 1.25rem; border-radius: 0.5rem; overflow-x: auto; margin: 1.5rem 0; }
+    .prose pre code { background: none; padding: 0; color: inherit; }
+    .prose blockquote { border-left: 3px solid #d1d5db; padding-left: 1rem; color: #6b7280; margin: 1.5rem 0; }
+    .prose a { color: #2563eb; text-decoration: underline; }
+    .prose img { border-radius: 0.5rem; margin: 1.5rem auto; max-width: 100%; }
+    .prose hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    .prose strong { font-weight: 600; color: #111827; }
+  </style>
+</head>
+<body class="bg-white text-gray-900 min-h-screen">
+
+  <nav class="border-b border-gray-200 sticky top-0 bg-white/80 backdrop-blur z-10">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <a href="/blog" class="font-bold text-lg tracking-tight">My Blog</a>
+      <div class="flex gap-4 text-sm text-gray-500">
+        <a href="/blog" class="hover:text-gray-900 transition-colors">首页</a>
+        <a href="#" class="hover:text-gray-900 transition-colors">关于</a>
+      </div>
+    </div>
+  </nav>
+
+  
+<main class="max-w-2xl mx-auto px-4 py-12">
+  <a href="/blog" class="inline-flex items-center text-sm text-gray-400 hover:text-gray-600 transition-colors mb-8">
+    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+    </svg>
+    返回首页
+  </a>
+
+  <header class="mb-8">
+    <h1 class="text-3xl font-bold tracking-tight">minimax的agent效率总结</h1>
+    <div class="flex items-center gap-3 mt-3 text-sm text-gray-400">
+      <time>2026-12-14</time>
+    </div>
+    
+    <div class="flex gap-2 mt-4">
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">agent</span>
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">mminimax</span>
+      
+    </div>
+    
+  </header>
+
+  <article class="prose text-gray-700">
+    <h1>关于阅读minimax 发布的的agent效率harness工程的总结</h1>
+<h2>三层效率模型</h2>
+<ol>
+<li>
+<p>token效率
+每次llm调用面对上下文解析, 都会消耗token,当上下文中,重复出现的system prompt, 工具定义,历史对话越来越多时,这些重复的token会越来越多
+对应的优化措施</p>
+<ul>
+<li>工具懒加载, 只在需要时才加载工具定义</li>
+<li>程序化工具调用,多个调用使用程序打包成为一个调用</li>
+<li>前缀缓存友好设计,让重复的内容尽量命中前缀缓存</li>
+<li>上下文压缩和记忆,需要后台精简历史对话,按需调用</li>
+</ul>
+</li>
+<li>
+<p>注意力效率
+人的注意力,人不应该监工一样不停的关注执行的窗口.只应该在特定的关键环节上,做出决策,降低人的注意力消耗</p>
+</li>
+<li>
+<p>杠杆效率
+验证过的好工作流,应该封装成为技能,插件或者轻应用,可以重复使用,跨项目,跨人员使用</p>
+</li>
+</ol>
+<h3>token效率</h3>
+<p>每次对话,都需要将对话中的提示词,工具定义,对话历史全部解析,这样当提示词和工具定义,对话轮次越来越多时,消耗的token就会越来越多,这样优化措施就2个</p>
+<ul>
+<li>减少每次对话的内容</li>
+<li>尽量命中缓存</li>
+</ul>
+<h4>节省方法</h4>
+<ol>
+<li>
+<p>工具懒加载 只有核心的工具定义常驻, 其他工具定义在需要时才加载,可以工具一个工具提供器,先提供目录清单, 然后在需要时才加载具体的工具定义
+但是需要注意使用窗口冻结技巧,因为模型解析时,判断缓存是从开始比较字节,如果对工具定义进行添加删除,会导致修改字段后续的无法命中缓存,说一作为是
+同一会话窗口内工具清单保持不变，中途变化仅以通知形式追加末尾，绝不修改既有字节,充分利用前缀缓存</p>
+</li>
+<li>
+<p>程序化工具调用,多个调用使用程序打包成为一个调用,比如需要 一个工具调用-&gt;llm观察-&gt;另一个工具调用-&gt;llm观察 这样反复出现的场景,可以打包成一个程序,每次调用程序,就可以完成这个流程</p>
+</li>
+<li>
+<p>前缀缓存友好设计,缓存只能匹配到第一个不相同的字节,后续的字节,都需要重新解析,依据原价计费,所以在设计就要保证,会改变的东西绝对不放在前面,放在前面的会被冻结住
+每次都在最后添加通知,无论是技能还是工具定义,都是这样,冻结前面的窗口</p>
+</li>
+<li>
+<p>上下文压缩和记忆 当历史对话太长时,就需要在后台进行压缩精简,对话历史会应为对话次数而增加
+现在两种方法:
+第一种: 协调器-工作节点隔离.subagent. 工作节点负责执行具体的任务,协调器负责协调和调度,协调器不持有原始的工具输出,只接受结构化的报道,这样协调器的上下文不会过长和被污染
+第二种: 异步压缩+按需检索+长期记忆</p>
+</li>
+</ol>
+<ul>
+<li>当协调器超过设定阈值长度时,就需要生成一份精简的总结,后续这份总结,就会被作为协调器的上下文,替代原本长上下文</li>
+<li>约束台账,用户通知的必须遵守的约束,单独记录和不进去总结,总是作为约束,插入到上下文中</li>
+<li>检索,对于总结后丢失的细节,需要在需要时,从历史对话中检索，只压不检索等于失忆</li>
+<li>长记忆,跨对话时,按需加载记忆,和上下文,需要后台独立进行长记忆总结</li>
+</ul>
+<ol start="5">
+<li>紧凑感知-少看多干
+面对桌面,web前端开发时,需要频繁截图,加载页面dom/js/css等 导致上下文膨胀</li>
+</ol>
+<ul>
+<li>浏览器应用,使用程序化工具,减少llm调用次数</li>
+<li>紧凑观察,页面元素进行压缩,只关注必要的元素</li>
+<li>桌面动作+批处理+变更反馈,每次请求都是一串点击动作,每次返回只返回差分,相比上次改变了什么,而不是每次都是重新读取整个窗口</li>
+</ul>
+<h3>注意力效率</h3>
+<p>人类的注意力和是有限的,每一个agent单次只推一个任务,当agent数量越来越多时,人需要在多个窗口之间切换,需要人为纠偏,搬运信息,对异常进行处理
+想要解决这个问题,需要在agent之间,建立一个协调器,人只负责和这个协调器进行交互,一个长期,持久化的对话,协调器负责拆解任务,派发任务,观察进度,审核交付,汇总结果
+类似项目有项目管理人,进行项目管理,人只负责和管理人进行沟通,但是对于协调器,其也有注意力的消耗,也需要减低消耗
+但是需要注意,使用协调器+subagent,协调器最好是一个强模型,需要有更好的理解和规划能力,保证意图不偏移和验收质量</p>
+<ol>
+<li>主控角色+持久化约束</li>
+</ol>
+<ul>
+<li>只有协调器,才有创建/派发/取消/完结的权限,防止出现多个agent同时操作</li>
+<li>每一个项目都有一个记录台账,用来记录用户纠偏,约束,和待处理问题</li>
+</ul>
+<ol start="2">
+<li>选择性打断+高风险上报</li>
+</ol>
+<ul>
+<li>只有在需要由人判断决策时.才打断提示你,否则,会积累到下一个汇报环节</li>
+<li>卡住的子任务,比如反复报错,无响应,只标记,对其进行限制速度</li>
+<li>浏览器/桌面应用,需要人手动操作,比如密码,支付,对外提交时,需要人手动操作,其余在权限内自主判断</li>
+</ul>
+<ol start="3">
+<li>非阻塞执行+轮次边界批处理+崩溃恢复</li>
+</ol>
+<ul>
+<li>单个协调器,创建的subagent,有上限,等待人工输入的任务会主动&quot;让出&quot;并发槽位（释放槽位给新工作），代价是人工待决事项可能累积，</li>
+<li>每次执行,在最后将子任务的执行结果进行汇总,一次性汇报,不零散汇报子任务执行结果</li>
+<li>持久化记录执行的进度,重启后,可以继续执行,对于执行失败时,记录失败原因,默认不重复执行</li>
+</ul>
+<ol start="4">
+<li>交付前自检+完结权限为主控</li>
+</ol>
+<ul>
+<li>交付前进行固定结构审查,对目标,验收合格标准,是否符合要求.进行自检</li>
+<li>只能由协调器,进行完结操作,关闭执行</li>
+<li></li>
+</ul>
+
+  </article>
+
+  <div class="flex justify-between items-center mt-12 pt-6 border-t border-gray-200 text-sm">
+    
+    <span class="text-gray-300">← 上一篇</span>
+    
+
+    
+    <a href="/blog/posts/mysql%e5%92%8cpg%e9%bb%98%e8%ae%a4%e4%b8%8d%e5%90%8c/" class="text-gray-500 hover:text-gray-900 transition-colors">
+      mysql和pg默认不同 →
+    </a>
+    
+  </div>
+</main>
+
+
+  <footer class="border-t border-gray-200 mt-16">
+    <div class="max-w-2xl mx-auto px-4 py-6 text-center text-sm text-gray-400">
+      &copy; 2026 My Blog
+    </div>
+  </footer>
+
+</body>
+</html>
