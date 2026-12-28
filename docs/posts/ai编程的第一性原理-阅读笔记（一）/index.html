@@ -1,0 +1,142 @@
+
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI编程的第一性原理 阅读笔记（一） - My Blog</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .prose h1 { font-size: 2rem; font-weight: 700; margin-top: 2rem; margin-bottom: 1rem; }
+    .prose h2 { font-size: 1.5rem; font-weight: 600; margin-top: 1.75rem; margin-bottom: 0.75rem; }
+    .prose h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.5rem; }
+    .prose p { margin-top: 1rem; margin-bottom: 1rem; line-height: 1.75; }
+    .prose ul, .prose ol { padding-left: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
+    .prose li { margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.75; }
+    .prose code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 0.25rem; font-size: 0.875em; }
+    .prose pre { background: #1f2937; color: #f9fafb; padding: 1rem 1.25rem; border-radius: 0.5rem; overflow-x: auto; margin: 1.5rem 0; }
+    .prose pre code { background: none; padding: 0; color: inherit; }
+    .prose blockquote { border-left: 3px solid #d1d5db; padding-left: 1rem; color: #6b7280; margin: 1.5rem 0; }
+    .prose a { color: #2563eb; text-decoration: underline; }
+    .prose img { border-radius: 0.5rem; margin: 1.5rem auto; max-width: 100%; }
+    .prose hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    .prose strong { font-weight: 600; color: #111827; }
+  </style>
+</head>
+<body class="bg-white text-gray-900 min-h-screen">
+
+  <nav class="border-b border-gray-200 sticky top-0 bg-white/80 backdrop-blur z-10">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <a href="/blog" class="font-bold text-lg tracking-tight">My Blog</a>
+      <div class="flex gap-4 text-sm text-gray-500">
+        <a href="/blog" class="hover:text-gray-900 transition-colors">首页</a>
+        <a href="#" class="hover:text-gray-900 transition-colors">关于</a>
+      </div>
+    </div>
+  </nav>
+
+  
+<main class="max-w-2xl mx-auto px-4 py-12">
+  <a href="/blog" class="inline-flex items-center text-sm text-gray-400 hover:text-gray-600 transition-colors mb-8">
+    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+    </svg>
+    返回首页
+  </a>
+
+  <header class="mb-8">
+    <h1 class="text-3xl font-bold tracking-tight">AI编程的第一性原理 阅读笔记（一）</h1>
+    <div class="flex items-center gap-3 mt-3 text-sm text-gray-400">
+      <time>2026-12-25</time>
+    </div>
+    
+    <div class="flex gap-2 mt-4">
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">AI</span>
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">编程</span>
+      
+    </div>
+    
+  </header>
+
+  <article class="prose text-gray-700">
+    <h2>大模型是如何思考的？</h2>
+<ul>
+<li>
+<p>ai生成是基于预测，预测出下一个最可能的token，而不是基于提示词和上下文进行理解或者思考</p>
+</li>
+<li>
+<p>大模型处理文字本时会进行Tokenizer，将文字转换为token序列，不同的模型会依据训练数据，进行不同的Tokenizer，一个词语可能被切分多个token或者多个词语合并为一个token</p>
+</li>
+<li>
+<p>注意力 在token之间建立关联，相关的token会有更多的权重，这样注意力成本就是 O(n^2) , 这样就可以理解长上下文昂贵的原因</p>
+</li>
+<li>
+<p>模型不是全部想好，而是一个token一个token的生成。
+这个机制是自回归生成</p>
+<ol>
+<li>模型接受输入token</li>
+<li>基于当前token，预测下一个token</li>
+<li>将预测的token添加到输入token序列中</li>
+<li>基于更新后的输入token序列，继续预测下一个token</li>
+<li>重复以上步骤，直到生成结束标记或者达到生成上限
+都是基于前面的token，预测下一个token的概率分布</li>
+</ol>
+</li>
+<li>
+<p>基于这个原因当生成token出现偏移后，在这个token之后的token偏移会累积，这样就是cot(思维链)可以引导模型生成正确的token，把隐式推理变成了显式推理。</p>
+</li>
+</ul>
+<p>这就是长文生成下后续质量下降的原因，第一是自回归生成的累积偏移，第二是上下文的注意力机制，</p>
+<ul>
+<li>基于这个原因，模型是通过预的，对于数学计算和精确的计数，都是不准确的，可能是在训练过程中遇见的问题，或者伪造不存在的api或者数据来源</li>
+</ul>
+<h2>和大模型交互本质</h2>
+<ul>
+<li>
+<p>上下文窗口，不是记忆，而是一个有固定容量的文本输入框，这就输入框有固定容量，超时或者太长 其中部分信息会被丢失</p>
+</li>
+<li>
+<p>system prompt 不是人设，而是命令 这个命令和user prompt 没有特别的区别，当出现冲突后，会依据注意力的权重机制，选择生成token的概率。所以一段精心设计的对话应该覆盖system prompt，system prompt不是防火墙，而是一个概率性的引导</p>
+</li>
+<li>
+<p>少量样本，只所以效果好，是因为其作用是教准，而不是教学，会对输出的格式的概率分布进行影响，让模型更倾向生成同样的模式，模型本身知道如何生成符合输入，少量样本可以激活模型的能力，影响输出概率分布</p>
+</li>
+<li>
+<p>Few-shot 和 Chain-of-Thought 的共同本质是什么？它们皆是通过改变上下文的内容来引导模型的生成行为，模型的权重没有变，变的只是输入。上下文就是模型的全部世界，你往里面放什么，直接决定了模型输出什么，mpc，rag等技术都是基于这个本质，通过特定的上下文文本，通过注意力影响模型生成概率。</p>
+</li>
+<li>
+<p>中间丢失，在中间的信息，注意力不如开头和结尾，其被模型忽略的概率会增加。所以最好是</p>
+</li>
+</ul>
+<ol>
+<li>重要信息放在开头和结尾</li>
+<li>长文档分成更多小片段，每次只提交相关的小片段
+这就是提示工程的本质，通过设计提示词，引导模型生成符合预期的输出。</li>
+</ol>
+
+  </article>
+
+  <div class="flex justify-between items-center mt-12 pt-6 border-t border-gray-200 text-sm">
+    
+    <span class="text-gray-300">← 上一篇</span>
+    
+
+    
+    <a href="/blog/posts/minimax%e7%9a%84agent%e6%95%88%e7%8e%87%e6%80%bb%e7%bb%93/" class="text-gray-500 hover:text-gray-900 transition-colors">
+      minimax的agent效率总结 →
+    </a>
+    
+  </div>
+</main>
+
+
+  <footer class="border-t border-gray-200 mt-16">
+    <div class="max-w-2xl mx-auto px-4 py-6 text-center text-sm text-gray-400">
+      &copy; 2026 My Blog
+    </div>
+  </footer>
+
+</body>
+</html>
