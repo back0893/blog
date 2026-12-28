@@ -95,7 +95,7 @@ gorm:commit_or_rollback_transaction
 <h3>编写自定义callback</h3>
 <p>依据上面的示例,可以编写自定义的callback,用来在操作数据库时触发一些操作.比如
 1. 读写分离
-<code>db.Callback().Create().Before(&quot;gorm:query&quot;).Register(&quot;my:read&quot;, func(tx *gorm.DB) { // 读写分离 只换本次执行器，不污染根 DB tx.Statement.ConnPool = pickReadPool(tx.Statement.Context) })</code>
+<code> db.Callback().Create().Before(&quot;gorm:query&quot;).Register(&quot;my:read&quot;, func(tx *gorm.DB) { // 读写分离 只换本次执行器，不污染根 DB tx.Statement.ConnPool = pickReadPool(tx.Statement.Context) }) </code>
 只需要在查询之前,将Statement的ConnPool设置为读取的db链接,就可以实现读写分离了.</p>
 <pre><code>2. 双写
 ```
