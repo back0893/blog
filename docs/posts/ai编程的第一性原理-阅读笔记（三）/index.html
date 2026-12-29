@@ -1,0 +1,117 @@
+
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI编程的第一性原理 阅读笔记（三） - My Blog</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .prose h1 { font-size: 2rem; font-weight: 700; margin-top: 2rem; margin-bottom: 1rem; }
+    .prose h2 { font-size: 1.5rem; font-weight: 600; margin-top: 1.75rem; margin-bottom: 0.75rem; }
+    .prose h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.5rem; }
+    .prose p { margin-top: 1rem; margin-bottom: 1rem; line-height: 1.75; }
+    .prose ul, .prose ol { padding-left: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
+    .prose li { margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.75; }
+    .prose code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 0.25rem; font-size: 0.875em; }
+    .prose pre { background: #1f2937; color: #f9fafb; padding: 1rem 1.25rem; border-radius: 0.5rem; overflow-x: auto; margin: 1.5rem 0; }
+    .prose pre code { background: none; padding: 0; color: inherit; }
+    .prose blockquote { border-left: 3px solid #d1d5db; padding-left: 1rem; color: #6b7280; margin: 1.5rem 0; }
+    .prose a { color: #2563eb; text-decoration: underline; }
+    .prose img { border-radius: 0.5rem; margin: 1.5rem auto; max-width: 100%; }
+    .prose hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    .prose strong { font-weight: 600; color: #111827; }
+  </style>
+</head>
+<body class="bg-white text-gray-900 min-h-screen">
+
+  <nav class="border-b border-gray-200 sticky top-0 bg-white/80 backdrop-blur z-10">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <a href="/blog" class="font-bold text-lg tracking-tight">My Blog</a>
+      <div class="flex gap-4 text-sm text-gray-500">
+        <a href="/blog" class="hover:text-gray-900 transition-colors">首页</a>
+        <a href="#" class="hover:text-gray-900 transition-colors">关于</a>
+      </div>
+    </div>
+  </nav>
+
+  
+<main class="max-w-2xl mx-auto px-4 py-12">
+  <a href="/blog" class="inline-flex items-center text-sm text-gray-400 hover:text-gray-600 transition-colors mb-8">
+    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+    </svg>
+    返回首页
+  </a>
+
+  <header class="mb-8">
+    <h1 class="text-3xl font-bold tracking-tight">AI编程的第一性原理 阅读笔记（三）</h1>
+    <div class="flex items-center gap-3 mt-3 text-sm text-gray-400">
+      <time>2026-12-30</time>
+    </div>
+    
+    <div class="flex gap-2 mt-4">
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">AI</span>
+      
+      <span class="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">编程</span>
+      
+    </div>
+    
+  </header>
+
+  <article class="prose text-gray-700">
+    <h2>mcp标准化交互</h2>
+<ul>
+<li>mcp 可以看作为一个工具服务，提供标准的工具发现，描述，和调用服务</li>
+<li>mcp和function call的区别</li>
+</ul>
+<ol>
+<li>function call 是模型用来描述，action的行为，是模型用来和外界交互的一种方式，是模型想要执行某个行为</li>
+<li>mcp 只是一个标准化的交互协议，提供发现，描述和调用，是行为的执行方</li>
+</ol>
+<h2>skills 交互原理</h2>
+<p>skills 和mcp最大不同就是 mcp有的输入和输出，有着明确的结束定义，而skills没有，但是当需要在整个对话过程中，一直影响模型的概率，持续的影响模型的思考和行为时，这个提示次就可以是作为skills
+skills 可以是单个文本，也可以是 多个文件集合(脚本，说明，资源，指令等)</p>
+<h3>skills组成</h3>
+<ol>
+<li>行为指令：提示次，通知模型的目标和行为模式</li>
+<li>参考资源：少量样本，文档，或者代码片段等，用来引导模型的输出</li>
+<li>工作流定义：定义了一个任务的执行过程，包含多个步骤，每个步骤都有自己的输入和输出，以及步骤的结束标识</li>
+<li>工具编排: 定义了工具的调用顺序，以及工具如何使用</li>
+</ol>
+<p>按需加载skills，因为模型的窗口和注意力有限，只加载需要的skills来影响模型的思考和行为，不需要将全部的skills都加载到上下文窗口中
+目前常见的加载的skills模型</p>
+<ul>
+<li>加载skills目录，让模型在需要时，使用function call来加载</li>
+<li>用户主动触发skills的加载，比如用户使用 <code>/</code> 来触发skills的加载</li>
+</ul>
+<p>skills一旦被加载，没有机制可以卸载，只能等到会话压缩或者会话抛弃，之类对上下文操作时，被动的卸载</p>
+<p>总结：skills不是命令模型去做什么，而是通过影响模型的输出的token概率，来影响模型的思考和行为，最后确保模型的输出符合预期，skills只能用来引导模型本身能力，而不是赋予模型新的能力</p>
+<h2>agent 协作</h2>
+<p>之前提到的，单个对话的上下文窗口是有限的，在多轮对话中，可能需要加载不同的skills和不同的提示次，这样前后对话可能出现冲突或者压缩后丢失的问题。最简单的解决方法是，协作。将不同角色，不同权限的agent组织起来，由一个agent作为主控制，拆分，分派任务，交给子agent执行，子agent只含有其必须的上下文，减少冲突和压缩带来的丢失，子agent的输出需要精心安排，可以是返回给主agent，也可以输出到一个文件中</p>
+
+  </article>
+
+  <div class="flex justify-between items-center mt-12 pt-6 border-t border-gray-200 text-sm">
+    
+    <span class="text-gray-300">← 上一篇</span>
+    
+
+    
+    <a href="/blog/posts/ai%e7%bc%96%e7%a8%8b%e7%9a%84%e7%ac%ac%e4%b8%80%e6%80%a7%e5%8e%9f%e7%90%86-%e9%98%85%e8%af%bb%e7%ac%94%e8%ae%b0%ef%bc%88%e4%ba%8c%ef%bc%89/" class="text-gray-500 hover:text-gray-900 transition-colors">
+      AI编程的第一性原理 阅读笔记（二） →
+    </a>
+    
+  </div>
+</main>
+
+
+  <footer class="border-t border-gray-200 mt-16">
+    <div class="max-w-2xl mx-auto px-4 py-6 text-center text-sm text-gray-400">
+      &copy; 2026 My Blog
+    </div>
+  </footer>
+
+</body>
+</html>
